@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>あいうえバトル</title>
-<meta name="claude:search" content="ひらがなの文字当てバトルをオンライン対戦（部屋コードで参加）または1台の端末を回して2〜5人で遊ぶブラウザゲーム。お題に沿って2〜7文字の言葉を隠し、50音ボードから1文字ずつ攻撃して相手の言葉を公開させ、最後まで残った人が勝ち。赤い盤面に白いマスが並ぶ、パーティーゲーム風の画面。">
+<meta name="description" content="ひらがなの文字当てバトルをオンライン対戦（部屋コードで参加）または1台の端末を回して2〜5人で遊ぶブラウザゲーム。お題に沿って2〜7文字の言葉を隠し、50音ボードから1文字ずつ攻撃して相手の言葉を公開させ、最後まで残った人が勝ち。赤い盤面に白いマスが並ぶ、パーティーゲーム風の画面。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -108,6 +108,27 @@ input[type=text]{width:100%;min-height:48px;font:inherit;font-size:17px;padding:
 .code{font-family:inherit}
 </style>
 
+<script>window.fbReady=new Promise(r=>{window._fbDone=r});</script>
+<script src="firebase-config.js"></script>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {getAuth,signInAnonymously,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {getFirestore,doc,collection,getDoc,getDocs,setDoc,updateDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+const cfg=window.FIREBASE_CONFIG;
+if(!cfg||!cfg.apiKey){window._fbDone({error:'firebase-config.js に Firebase の設定が入っていません（README を参照）'});}
+else{
+  try{
+    const app=initializeApp(cfg),fs=getFirestore(app),auth=getAuth(app);
+    const wrap=s=>({exists:s.exists(),id:s.id,data:()=>s.data()});
+    const db={
+      doc:p=>{const r=doc(fs,p);return{get:async()=>wrap(await getDoc(r)),set:v=>setDoc(r,v),update:v=>updateDoc(r,v),delete:()=>deleteDoc(r),onSnapshot:(fn,err)=>onSnapshot(r,s=>fn(wrap(s)),err)};},
+      collection:p=>{const r=collection(fs,p);return{get:async()=>({docs:(await getDocs(r)).docs.map(wrap)}),onSnapshot:(fn,err)=>onSnapshot(r,q=>fn({docs:q.docs.map(wrap)}),err)};}
+    };
+    const off=onAuthStateChanged(auth,u=>{if(u){off();window._fbDone({db,uid:u.uid});}});
+    signInAnonymously(auth).catch(e=>window._fbDone({error:'ログインできませんでした（Firebase で匿名ログインが有効か確認してください）：'+e.code}));
+  }catch(e){window._fbDone({error:'Firebase を初期化できませんでした：'+e.message});}
+}
+</script>
 <script>
 {
 const COLORS=[['あか','#e8412c'],['あお','#2f6fe0'],['みどり','#1f9e5a'],['きいろ','#e0a400'],['むらさき','#8a4fd6']];
@@ -159,7 +180,6 @@ function attack(st,ch){
 let S;
 const fresh=()=>({screen:'title',n:3,names:['','','','',''],theme:'',themeMode:'preset',custom:'',players:[],used:[],log:[],turn:0,inputIdx:0,draft:'',flash:[]});
 function boot(d){S=d&&d.screen?d:fresh();if(/^o/.test(S.screen))S.screen='ohome';render();}
-window.claude?.hot?.snapshot?.(()=>S);
 const go=p=>{Object.assign(S,p);render();};
 
 /* ---------- 画面 ---------- */
@@ -283,7 +303,7 @@ const A={
   again(){go({screen:'setup',n:S.players.length,names:[...S.players.map(p=>p.name),'','','','',''].slice(0,5),theme:'',themeMode:S.themeMode==='custom'?'custom':S.themeMode,custom:''});}
 };
 /* ================= オンライン対戦 ================= */
-/* 言葉は本人だけが読める data/users/<id>/ に保存し、攻撃の判定は各自の端末が自分の言葉で行う。
+/* 言葉は本人だけが読める data/users/<uid>/（Firestore ルールで保護）に保存し、攻撃の判定は各自の端末が自分の言葉で行う。
    共有されるのは公開済みのマスだけ。攻撃者（または応答が遅いときはホスト）が全員の応答を集めて手番を進める。 */
 let db=null,me=null;
 const O={code:'',name:'',room:null,pl:{},word:null,unsub:[],err:'',theme:'',themeMode:'preset',custom:'',codeIn:'',resp:0,fin:0,startLock:0,seen:-1,flash:[]};
@@ -300,17 +320,13 @@ const colorOf=u=>{let i=seats().indexOf(u);if(i<0)i=lobbyList().findIndex(p=>p.i
 const nameOf=u=>(O.pl[u]&&O.pl[u].name)||'だれか';
 const odot=u=>`<span class="dot" style="background:${colorOf(u)}"></span>`;
 const isHost=()=>R().host===me;
-function fail(e,msg){console.warn(e);O.err=msg||'保存できませんでした。このページの編集者として招待されているか確認してください。';showErr();}
+function fail(e,msg){console.warn(e);O.err=msg||'保存できませんでした。通信状態を確認してください。';showErr();}
 function showErr(){const el=$('#oerr');if(el)el.textContent=O.err;}
 async function connect(){
   if(db&&me)return true;
-  const c=window.claude;
-  if(!c||!c.use){O.err='この表示ではオンライン機能を使えません。claude.ai でサインインして開いてください。';return false;}
-  db=await c.use('db');const u=await c.use('user');
-  if(!db||!u){O.err='オンライン機能に接続できませんでした。claude.ai にサインインしているか確認してください。';return false;}
-  me=await u.id();
-  if(!me){O.err='ユーザーを確認できませんでした。';return false;}
-  return true;
+  const r=await window.fbReady;
+  if(r.error){O.err=r.error;return false;}
+  db=r.db;me=r.uid;return true;
 }
 function leaveRoom(){O.unsub.forEach(f=>{try{f()}catch(_){}});O.unsub=[];O.room=null;O.pl={};O.word=null;O.code='';O.seen=-1;O.resp=O.fin=0;}
 async function enter(code,create){
@@ -412,7 +428,7 @@ function ohome(){
   <div class="card"><label class="lbl" for="ocode">部屋に入る</label><div class="row"><input type="text" id="ocode" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ABCD" value="${esc(O.codeIn)}" style="flex:1;min-width:120px;text-transform:uppercase;letter-spacing:.2em;font-weight:900"><button class="btn" data-a="ojoin">入る</button></div>
   ${O.last?`<p class="note" style="margin-top:12px"><button class="btn ghost" data-a="orejoin" data-v="${esc(O.last)}" style="min-height:40px;font-size:14px">前の部屋「${esc(O.last)}」にもどる</button></p>`:''}</div>
   <p class="err" id="oerr">${esc(O.err)}</p>
-  <p class="note" style="color:#fff">参加する人は claude.ai にサインインし、このページの編集者として招待されている必要があります。</p>
+  <p class="note" style="color:#fff">同じページを開いて部屋コードを入れれば、だれでも参加できます。</p>
   </div></div>`;
 }
 function lobbyPlayers(){
@@ -544,7 +560,7 @@ const peekOn=e=>{const b=e.target.closest('[data-peek]');if(!b)return;e.preventD
 document.addEventListener('pointerdown',peekOn);
 document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-peek]'))e.preventDefault();});
 
-window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+boot({});
 }
 </script>
 </body>
