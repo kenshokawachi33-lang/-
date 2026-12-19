@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>あいうえバトル</title>
+<meta name="claude:search" content="ひらがなの文字当てバトルをオンライン対戦（部屋コードで参加）または1台の端末を回して2〜5人で遊ぶブラウザゲーム。お題に沿って2〜7文字の言葉を隠し、50音ボードから1文字ずつ攻撃して相手の言葉を公開させ、最後まで残った人が勝ち。赤い盤面に白いマスが並ぶ、パーティーゲーム風の画面。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e8412c,#2a0d09);--panel:light-dark(#fff,#3d1712);--ink:light-dark(#1d1310,#fbefe9);--sub:light-dark(#6b5650,#d2b6ad);--acc:#ffc93c;--line:light-dark(#1d1310,#000);--key:light-dark(#fff7ec,#4d1f19);--used:light-dark(#d9cfc8,#2a120e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+.card{background:var(--panel);border:3px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 5px 0 var(--line)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:999px;border:3px solid var(--line);background:var(--acc);color:#1d1310;font-weight:900;font-size:17px;box-shadow:0 4px 0 var(--line)}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+.btn.ghost{background:var(--panel);color:var(--ink)}
+.btn[disabled]{opacity:.4;pointer-events:none}
+h1,h2{margin:0;line-height:1.1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.title{min-height:100vh;display:grid;place-items:center;text-align:center;padding:24px;color:#fff}
+.logo{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:18px}
+.tile{position:relative;display:grid;place-items:center;width:46px;height:56px;border-radius:10px 10px 6px 6px;border:3px solid var(--line);background:#fff;color:#1d1310;font-weight:900;font-size:26px;box-shadow:0 4px 0 var(--line)}
+.logo .tile{width:clamp(46px,12vw,72px);height:clamp(56px,15vw,88px);font-size:clamp(26px,7vw,44px);animation:pop .5s backwards}
+@keyframes pop{from{transform:translateY(-30px) rotate(-8deg);opacity:0}}
+.title h1{font-size:clamp(36px,9vw,52px);font-weight:900;text-shadow:0 4px 0 var(--line)}
+.title p{margin:10px 0 28px;font-weight:700;opacity:.92}
+</style>
+<div id="app"></div>
+<div id="modal"></div>
+
+<style>
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;color:#fff}
+.top h2{font-size:22px;font-weight:900}
+.lbl{font-weight:900;margin:0 0 8px}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg button{min-width:48px;min-height:48px;border-radius:12px;border:3px solid var(--line);background:var(--key);font-weight:900;font-size:18px}
+.seg button[aria-pressed=true]{background:var(--acc);color:#1d1310}
+input[type=text]{width:100%;min-height:48px;font:inherit;font-size:17px;padding:8px 14px;border-radius:12px;border:3px solid var(--line);background:var(--key);color:var(--ink)}
+.names{display:grid;gap:8px}
+.names label{display:flex;gap:10px;align-items:center}
+.dot{flex:none;width:22px;height:22px;border-radius:50%;border:3px solid var(--line)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chips button{min-height:40px;padding:0 14px;border-radius:999px;border:2px solid var(--line);background:var(--key);font-weight:700;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--acc);color:#1d1310}
+.stack{display:grid;gap:14px}
+.err{color:light-dark(#c0201a,#ff8a7a);font-weight:700;min-height:1.5em;margin:6px 0 0}
+.preview{display:flex;gap:5px;flex-wrap:wrap;margin-top:12px}
+.preview .tile{width:40px;height:50px;font-size:22px}
+.tile.x{color:#9b8a84}
+.tile.flag::after{content:"";position:absolute;top:-12px;left:4px;width:12px;height:9px;background:var(--acc);border:2px solid var(--line);border-left-width:3px}
+.center{text-align:center}
+.big{font-size:clamp(24px,6vw,34px);font-weight:900}
+.theme-band{background:var(--acc);color:#1d1310;border:3px solid var(--line);border-radius:14px;padding:8px 14px;font-weight:900;box-shadow:0 4px 0 var(--line)}
+.theme-band small{font-weight:700;margin-right:8px}
+</style>
+
+<style>
+.players{display:grid;gap:10px;margin:14px 0}
+.pl{background:var(--panel);border:3px solid var(--line);border-radius:16px;padding:10px 12px 14px;transition:transform .2s}
+.pl.now{outline:4px solid var(--acc);transform:scale(1.01)}
+.pl.out{opacity:.55}
+.pl-h{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-weight:900}
+.pl-h .nm{flex:1}
+.badge{font-size:12px;font-weight:900;padding:2px 10px;border-radius:999px;border:2px solid var(--line);background:var(--acc);color:#1d1310}
+.peek{font-size:13px;font-weight:700;min-height:36px;padding:0 12px;border-radius:999px;border:2px solid var(--line);background:var(--key);user-select:none;-webkit-user-select:none;touch-action:none}
+.slots{display:flex;gap:5px;flex-wrap:wrap}
+.slots .tile{width:38px;height:48px;font-size:21px}
+.tile.back{color:transparent;background:var(--c);}
+.tile.back span{position:absolute;bottom:2px;right:5px;font-size:11px;color:#fff;font-weight:900}
+.tile.hit{animation:flip .45s}
+@keyframes flip{0%{transform:rotateY(90deg)}100%{transform:none}}
+.board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;background:var(--panel);border:3px solid var(--line);border-radius:18px;padding:10px;box-shadow:0 5px 0 var(--line)}
+.board button{min-height:46px;border-radius:10px;border:2px solid var(--line);background:var(--key);font-weight:900;font-size:21px;position:relative}
+.board button:disabled{background:var(--used);color:var(--sub);cursor:default;border-color:transparent}
+.board button:disabled::after{content:"";position:absolute;left:18%;right:18%;top:50%;border-top:3px solid light-dark(#c0201a,#ff6b5b);transform:rotate(-35deg)}
+.board .sp{visibility:hidden}
+.turn{color:#fff;font-weight:900;font-size:19px;margin:6px 0 8px}
+.turn b{background:var(--panel);color:var(--ink);padding:2px 10px;border-radius:8px;border:3px solid var(--line)}
+.log{margin-top:14px;font-size:14px}
+.log summary{font-weight:900;cursor:pointer;min-height:44px;display:flex;align-items:center;color:#fff}
+.log ol{margin:0;padding:12px 12px 12px 34px;background:var(--panel);border:3px solid var(--line);border-radius:14px}
+@media(min-width:900px){.battle{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}.players{margin-top:0}}
+</style>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(20,8,5,.6);display:grid;place-items:center;padding:16px;z-index:9;animation:fade .2s}
+@keyframes fade{from{opacity:0}}
+.ov .card{width:min(440px,100%);text-align:center;animation:pop .3s}
+.ov .k{display:inline-grid;place-items:center;width:84px;height:100px;font-size:52px;margin:6px 0 12px}
+.res-lines{text-align:left;margin:10px 0 16px;display:grid;gap:6px;font-weight:700}
+.rank{display:grid;gap:10px;margin:16px 0}
+.rank .pl{display:grid;gap:8px}
+.medal{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;border:3px solid var(--line);background:var(--acc);color:#1d1310;font-weight:900}
+.note{font-size:13px;color:var(--sub);margin:8px 0 0}
+.tile.back.mine{color:rgba(255,255,255,.92);font-size:19px}
+.code-chip{color:#fff;font-weight:900;font-size:14px}
+.board.wait button:not(:disabled){opacity:.75}
+.code{font-family:inherit}
+</style>
+
+<script>
+{
+const COLORS=[['あか','#e8412c'],['あお','#2f6fe0'],['みどり','#1f9e5a'],['きいろ','#e0a400'],['むらさき','#8a4fd6']];
+const ROWS=['あいうえお','かきくけこ','さしすせそ','たちつてと','なにぬねの','はひふへほ','まみむめも','や ゆ よ','らりるれろ','わ を ん','ー    '];
+const LETTERS=new Set(ROWS.join('').replace(/ /g,''));
+const THEMES=['どうぶつ','たべもの','のみもの','フルーツ','いきたいところ','あかいもの','ぶんぼうぐ','コンビニにあるもの','スポーツ','のりもの','しょくぎょう','がっこうにあるもの','やさい','くに','おかし','がっき'];
+const SMALL={'ぁ':'あ','ぃ':'い','ぅ':'う','ぇ':'え','ぉ':'お','っ':'つ','ゃ':'や','ゅ':'ゆ','ょ':'よ','ゎ':'わ','ゕ':'か','ゖ':'け'};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- ルール（オンライン版でも使い回すロジック） ---------- */
+function normalize(raw){
+  let s=raw.normalize('NFKC').replace(/\s/g,'').replace(/[-－‐〜~]/g,'ー');
+  s=s.replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
+  s=s.normalize('NFD').replace(/[\u3099\u309a]/g,'').normalize('NFC');
+  s=[...s].map(c=>SMALL[c]||c).join('');
+  const bad=[...s].filter(c=>!LETTERS.has(c));
+  if(bad.length)return{error:'ひらがな・カタカナ・「ー」で入力してください（使えない文字：'+[...new Set(bad)].join(' ')+'）'};
+  const n=[...s].length;
+  if(n<2)return{error:'2文字以上にしてください'};
+  if(n>7)return{error:'7文字以内にしてください（いま'+n+'文字）'};
+  const w=[...s];while(w.length<7)w.push('×');
+  return{word:w};
+}
+const isOut=p=>p.word.every((c,i)=>c==='×'||p.rev[i]);
+function attack(st,ch){
+  st.used.push(ch);
+  const alive=st.players.map((p,i)=>i).filter(i=>!st.players[i].out);
+  const hits=[];
+  for(const i of alive){
+    const p=st.players[i];let n=0;
+    p.word.forEach((c,k)=>{if(c===ch&&!p.rev[k]){p.rev[k]=true;n++;}});
+    if(n)hits.push({i,n});
+  }
+  const newly=alive.filter(i=>isOut(st.players[i]));
+  st.round=(st.round||0)+1;
+  newly.forEach(i=>{const p=st.players[i];p.out=true;p.outAt=st.round;p.rev=p.rev.map(()=>true);});
+  const left=alive.filter(i=>!st.players[i].out);
+  let end=null;
+  if(left.length===1)end={winners:left};
+  else if(left.length===0)end={winners:newly,draw:true};
+  st.log.unshift({who:st.turn,ch,hits,newly});
+  if(end){st.end=end;}
+  else{let t=st.turn;do{t=(t+1)%st.players.length}while(st.players[t].out);st.turn=t;}
+  return{hits,newly,end};
+}
+
+/* ---------- 状態 ---------- */
+let S;
+const fresh=()=>({screen:'title',n:3,names:['','','','',''],theme:'',themeMode:'preset',custom:'',players:[],used:[],log:[],turn:0,inputIdx:0,draft:'',flash:[]});
+function boot(d){S=d&&d.screen?d:fresh();if(/^o/.test(S.screen))S.screen='ohome';render();}
+window.claude?.hot?.snapshot?.(()=>S);
+const go=p=>{Object.assign(S,p);render();};
+
+/* ---------- 画面 ---------- */
+function render(){
+  const ae=document.activeElement,aid=ae&&ae.id,ss=ae&&ae.selectionStart;
+  const v={title,setup,pass,input,battle,result,ohome,lobby,oinput,obattle,oresult}[S.screen]();
+  $('#app').innerHTML=v;
+  const f=$('#word');if(f){f.value=S.draft;f.focus();upd();}
+  else if(aid){const e=document.getElementById(aid);if(e){e.focus();try{e.setSelectionRange(ss,ss)}catch(_){}}}
+  S.flash=[];
+}
+function title(){
+  return `<section class="title"><div><div class="logo">${[...'あいうえ'].map((c,i)=>`<span class="tile" style="animation-delay:${i*.08}s">${c}</span>`).join('')}</div>
+  <h1>あいうえバトル</h1><p>かくした言葉を、1文字ずつ攻撃してあばけ。<br>2〜5人で遊べます</p>
+  <div class="row" style="justify-content:center"><button class="btn" data-a="toOnline">オンラインで遊ぶ</button><button class="btn ghost" data-a="toSetup">1台で遊ぶ</button></div></div></section>`;
+}
+function setup(){
+  const nm=Array.from({length:S.n},(_,i)=>`<label><span class="dot" style="background:${COLORS[i][1]}"></span><input type="text" id="nm${i}" data-i="${i}" maxlength="8" placeholder="プレイヤー${i+1}" value="${esc(S.names[i])}"></label>`).join('');
+  return `<div class="wrap"><div class="top"><h2>ゲームの準備</h2><button class="btn ghost" data-a="toTitle">もどる</button></div>
+  <div class="stack">
+  <div class="card"><p class="lbl">人数</p><div class="seg">${[2,3,4,5].map(n=>`<button data-a="n" data-v="${n}" aria-pressed="${S.n===n}">${n}</button>`).join('')}</div></div>
+  <div class="card"><p class="lbl">なまえ</p><div class="names">${nm}</div></div>
+  <div class="card"><p class="lbl">お題</p>
+   <div class="seg"><button data-a="tm" data-v="preset" aria-pressed="${S.themeMode==='preset'}" style="font-size:15px;padding:0 14px">リストから</button><button data-a="tm" data-v="custom" aria-pressed="${S.themeMode==='custom'}" style="font-size:15px;padding:0 14px">自分で入力</button><button data-a="tm" data-v="random" aria-pressed="${S.themeMode==='random'}" style="font-size:15px;padding:0 14px">ランダム</button></div>
+   ${S.themeMode==='preset'?`<div class="chips">${THEMES.map(t=>`<button data-a="th" data-v="${t}" aria-pressed="${S.theme===t}">${t}</button>`).join('')}</div>`:''}
+   ${S.themeMode==='custom'?`<input type="text" id="custom" maxlength="20" placeholder="例：冬にほしいもの" value="${esc(S.custom)}" style="margin-top:10px">`:''}
+   ${S.themeMode==='random'?`<p class="note">はじめるときに、リストからランダムに決まります。</p>`:''}
+  </div>
+  <p class="err" id="serr"></p>
+  <div class="center"><button class="btn" data-a="start">言葉を決める</button></div>
+  </div></div>`;
+}
+const pname=i=>S.players[i].name;
+const pdot=i=>`<span class="dot" style="background:${S.players[i].color}"></span>`;
+const band=()=>`<div class="theme-band"><small>お題</small>${esc(S.theme)}</div>`;
+function pass(){
+  const i=S.inputIdx;
+  return `<div class="wrap"><div class="top"><h2>言葉を決める（${i+1}/${S.players.length}）</h2></div>${band()}
+  <div class="card center" style="margin-top:16px;padding:32px 18px"><div class="row" style="justify-content:center">${pdot(i)}<span class="big">${esc(pname(i))}さん</span></div>
+  <p>ほかの人に見えないように、端末を受け取ってください。</p><button class="btn" data-a="openInput">受け取った</button></div></div>`;
+}
+function input(){
+  const i=S.inputIdx;
+  return `<div class="wrap"><div class="top"><h2>${esc(pname(i))}さんの言葉</h2></div>${band()}
+  <div class="card" style="margin-top:16px"><label class="lbl" for="word">お題に合う2〜7文字の言葉</label>
+  <input type="text" id="word" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例：きりん">
+  <p class="note">「゛」「゜」はとれます（が→か）。小さい文字は大きくなります（っ→つ）。「ー」はそのまま使えます。</p>
+  <div class="preview" id="pv"></div><p class="err" id="werr"></p>
+  <div class="center"><button class="btn" id="ok" data-a="confirmWord">これで決定</button></div></div></div>`;
+}
+function slots(p,i,showAll){
+  return p.word.map((c,k)=>{
+    const open=p.rev[k]||showAll;const cls=['tile'];if(k===0)cls.push('flag');
+    if(!open)return `<span class="${cls.join(' ')} back" style="--c:${p.color}">?<span>${k+1}</span></span>`;
+    if(c==='×')cls.push('x');if(S.flash.includes(i+':'+k))cls.push('hit');
+    return `<span class="${cls.join(' ')}">${c}</span>`;
+  }).join('');
+}
+function battle(){
+  const pls=S.players.map((p,i)=>`<div class="pl${i===S.turn?' now':''}${p.out?' out':''}"><div class="pl-h">${pdot(i)}<span class="nm">${esc(p.name)}</span>${p.out?'<span class="badge">だつらく</span>':i===S.turn?'<span class="badge">攻撃中</span>':`<button class="peek" data-peek="${i}">長押しで確認</button>`}</div><div class="slots" id="sl${i}">${slots(p,i,false)}</div></div>`).join('');
+  const brd=ROWS.map(r=>[...r].map(c=>c===' '?'<button class="sp" tabindex="-1" aria-hidden="true"></button>':`<button data-a="pick" data-v="${c}" ${S.used.includes(c)?'disabled':''} aria-label="${c}">${c}</button>`).join('')).join('');
+  const log=S.log.map(l=>`<li>${esc(pname(l.who))}：「${l.ch}」→ ${l.hits.length?l.hits.map(h=>esc(pname(h.i))+' '+h.n+'マス').join('、'):'はずれ'}${l.newly.length?'（'+l.newly.map(i=>esc(pname(i))).join('、')+' だつらく）':''}</li>`).join('');
+  return `<div class="wrap">${band()}
+  <div class="battle"><div><p class="turn" style="margin-top:14px"><b>${esc(pname(S.turn))}</b> さんの攻撃</p><div class="board">${brd}</div></div>
+  <div><div class="players">${pls}</div>${S.log.length?`<details class="log"><summary>攻撃の記録（${S.log.length}）</summary><ol>${log}</ol></details>`:''}</div></div>
+  <div class="center" style="margin-top:16px"><button class="btn ghost" data-a="quit">やめる</button></div></div>`;
+}
+function result(){
+  const e=S.end;const w=new Set(e.winners);
+  const order=S.players.map((p,i)=>i).sort((a,b)=>(w.has(b)-w.has(a))||((S.players[b].outAt||1e9)-(S.players[a].outAt||1e9)));
+  let rank=0,prev=null;
+  const rows=order.map((i,k)=>{const key=w.has(i)?'w':S.players[i].outAt;if(key!==prev){rank=k+1;prev=key;}const p=S.players[i];
+    return `<div class="pl"><div class="pl-h"><span class="medal">${rank}</span>${pdot(i)}<span class="nm">${esc(p.name)}</span><span>「${p.word.filter(c=>c!=='×').join('')}」</span></div><div class="slots">${slots(p,i,true)}</div></div>`;}).join('');
+  const head=e.draw?`ひきわけ！`:`${esc(pname(e.winners[0]))}さんの勝ち！`;
+  return `<div class="wrap"><div class="card center" style="margin-top:12px"><p class="lbl">お題「${esc(S.theme)}」</p><h2 class="big">${head}</h2>${e.draw?`<p class="note">最後の攻撃で残りの全員が同時に脱落しました。</p>`:''}</div>
+  <div class="rank">${rows}</div>
+  <div class="row" style="justify-content:center"><button class="btn" data-a="again">同じメンバーでもう一度</button><button class="btn ghost" data-a="toTitle">タイトルへ</button></div></div>`;
+}
+
+/* ---------- 入力 ---------- */
+function upd(){
+  const f=$('#word');if(!f)return;S.draft=f.value;
+  const r=f.value.trim()?normalize(f.value):{error:''};
+  $('#pv').innerHTML=r.word?r.word.map((c,k)=>`<span class="tile${k===0?' flag':''}${c==='×'?' x':''}">${c}</span>`).join(''):'';
+  $('#werr').textContent=r.error||'';$('#ok').disabled=!r.word;
+}
+function modal(html){$('#modal').innerHTML=html?`<div class="ov" role="dialog" aria-modal="true"><div class="card">${html}</div></div>`:'';const b=$('#modal .btn');b&&b.focus();}
+
+const A={
+  toTitle(){modal('');if(typeof leaveRoom==='function')leaveRoom();S=fresh();render();},
+  toSetup(){go({screen:'setup'});},
+  n(v){go({n:+v});},
+  tm(v){go({themeMode:v});},
+  th(v){go({theme:v});},
+  start(){
+    let t=S.themeMode==='custom'?S.custom.trim():S.themeMode==='random'?THEMES[Math.floor(Math.random()*THEMES.length)]:S.theme;
+    if(!t){$('#serr').textContent='お題を選んでください';return;}
+    S.players=Array.from({length:S.n},(_,i)=>({name:S.names[i].trim()||'プレイヤー'+(i+1),color:COLORS[i][1],word:[],rev:Array(7).fill(false),out:false}));
+    go({theme:t,screen:'pass',inputIdx:0,draft:'',used:[],log:[],end:null,round:0});
+  },
+  openInput(){go({screen:'input',draft:''});},
+  confirmWord(){
+    const r=normalize($('#word').value);if(!r.word)return;
+    S.players[S.inputIdx].word=r.word;S.draft='';
+    if(S.inputIdx+1<S.players.length)go({inputIdx:S.inputIdx+1,screen:'pass'});
+    else go({screen:'battle',turn:Math.floor(Math.random()*S.players.length)});
+  },
+  pick(v){modal(`<p class="lbl">${esc(pname(S.turn))}さんの攻撃</p><span class="tile k">${v}</span><p style="margin:0 0 16px">「${v}」で攻撃しますか？<br><small class="note">自分の言葉にあれば、自分のマスも開きます。</small></p><div class="row" style="justify-content:center"><button class="btn" data-a="fire" data-v="${v}">攻撃する</button><button class="btn ghost" data-a="close">やめる</button></div>`);},
+  close(){modal('');},
+  fire(v){
+    const atk=S.turn;const before=S.players.map(p=>[...p.rev]);
+    const r=attack(S,v);
+    S.flash=[];S.players.forEach((p,i)=>p.rev.forEach((x,k)=>{if(x&&!before[i][k]&&p.word[k]!=='×')S.flash.push(i+':'+k)}));
+    const lines=r.hits.map(h=>`<div class="row">${pdot(h.i)}${esc(pname(h.i))}${h.i===atk?'（自分）':''}：${h.n}マス公開</div>`).join('')+r.newly.map(i=>`<div class="row">${pdot(i)}<b>${esc(pname(i))} だつらく！</b></div>`).join('');
+    const next=r.end?`<button class="btn" data-a="toResult">結果を見る</button>`:`<button class="btn" data-a="close">${esc(pname(S.turn))}さんの番へ</button>`;
+    const fl=S.flash;render();S.flash=fl;
+    modal(`<span class="tile k">${v}</span><h2 class="big">${r.hits.length?'命中！':'はずれ'}</h2>${lines?`<div class="res-lines">${lines}</div>`:'<p>だれも使っていませんでした。</p>'}${next}`);
+  },
+  toResult(){modal('');go({screen:'result'});},
+  quit(){modal(`<p class="big" style="margin:0 0 8px">ゲームをやめますか？</p><p class="note" style="margin-bottom:16px">いまの対戦は消えます。</p><div class="row" style="justify-content:center"><button class="btn" data-a="toTitle">やめる</button><button class="btn ghost" data-a="close">つづける</button></div>`);},
+  again(){go({screen:'setup',n:S.players.length,names:[...S.players.map(p=>p.name),'','','','',''].slice(0,5),theme:'',themeMode:S.themeMode==='custom'?'custom':S.themeMode,custom:''});}
+};
+/* ================= オンライン対戦 ================= */
+/* 言葉は本人だけが読める data/users/<id>/ に保存し、攻撃の判定は各自の端末が自分の言葉で行う。
+   共有されるのは公開済みのマスだけ。攻撃者（または応答が遅いときはホスト）が全員の応答を集めて手番を進める。 */
+let db=null,me=null;
+const O={code:'',name:'',room:null,pl:{},word:null,unsub:[],err:'',theme:'',themeMode:'preset',custom:'',codeIn:'',resp:0,fin:0,startLock:0,seen:-1,flash:[]};
+try{const s=JSON.parse(localStorage.getItem('aiue-online')||'{}');O.name=s.name||'';O.last=s.code||'';}catch(_){}
+const saveLocal=()=>{try{localStorage.setItem('aiue-online',JSON.stringify({name:O.name,code:O.code||O.last||''}))}catch(_){}};
+const CODE_CH='ABCDEFGHJKLMNPQRSTUVWXYZ';
+const rref=()=>db.doc('rooms/'+O.code);
+const pref=u=>db.doc('rooms/'+O.code+'/players/'+u);
+const wref=()=>db.doc('data/users/'+me+'/w_'+O.code);
+const R=()=>O.room||{};
+const seats=()=>R().seats||[];
+const lobbyList=()=>Object.values(O.pl).sort((a,b)=>a.joined-b.joined);
+const colorOf=u=>{let i=seats().indexOf(u);if(i<0)i=lobbyList().findIndex(p=>p.id===u);return COLORS[Math.max(0,i)%5][1];};
+const nameOf=u=>(O.pl[u]&&O.pl[u].name)||'だれか';
+const odot=u=>`<span class="dot" style="background:${colorOf(u)}"></span>`;
+const isHost=()=>R().host===me;
+function fail(e,msg){console.warn(e);O.err=msg||'保存できませんでした。このページの編集者として招待されているか確認してください。';showErr();}
+function showErr(){const el=$('#oerr');if(el)el.textContent=O.err;}
+async function connect(){
+  if(db&&me)return true;
+  const c=window.claude;
+  if(!c||!c.use){O.err='この表示ではオンライン機能を使えません。claude.ai でサインインして開いてください。';return false;}
+  db=await c.use('db');const u=await c.use('user');
+  if(!db||!u){O.err='オンライン機能に接続できませんでした。claude.ai にサインインしているか確認してください。';return false;}
+  me=await u.id();
+  if(!me){O.err='ユーザーを確認できませんでした。';return false;}
+  return true;
+}
+function leaveRoom(){O.unsub.forEach(f=>{try{f()}catch(_){}});O.unsub=[];O.room=null;O.pl={};O.word=null;O.code='';O.seen=-1;O.resp=O.fin=0;}
+async function enter(code,create){
+  O.err='';showErr();
+  if(!O.name.trim()){O.err='なまえを入れてください';showErr();return;}
+  if(!(await connect())){showErr();return;}
+  try{
+    if(create){
+      for(let t=0;t<6;t++){code=Array.from({length:4},()=>CODE_CH[Math.floor(Math.random()*CODE_CH.length)]).join('');if(!(await db.doc('rooms/'+code).get()).exists)break;}
+      await db.doc('rooms/'+code).set({host:me,phase:'lobby',theme:'',seats:[],turn:'',seq:0,used:[],pending:null,log:[],end:null,created:Date.now()});
+    }
+    const rs=await db.doc('rooms/'+code).get();
+    if(!rs.exists){O.err='部屋「'+code+'」が見つかりません';showErr();return;}
+    const room=rs.data();
+    const pls=await db.collection('rooms/'+code+'/players').get();
+    const ids=pls.docs.map(d=>d.data().id);
+    if(!ids.includes(me)){
+      if(room.phase!=='lobby'){O.err='この部屋はもう始まっています';showErr();return;}
+      if(ids.length>=5){O.err='この部屋は満員です（5人まで）';showErr();return;}
+    }
+    leaveRoom();O.code=code;O.last=code;saveLocal();
+    const base={id:me,name:O.name.trim().slice(0,8)};
+    if(ids.includes(me))await db.doc('rooms/'+code+'/players/'+me).update(base);
+    else await db.doc('rooms/'+code+'/players/'+me).set({...base,joined:Date.now(),ready:false,rev:{},out:false,outAt:0,ack:0,hit:null,full:null});
+    try{const w=await wref().get();if(w.exists)O.word=w.data().word;}catch(_){}
+    const timer=setTimeout(()=>{if(!O.room){O.err='部屋の読み込みに時間がかかっています。通信を確認してください。';showErr();}},10000);
+    O.unsub.push(rref().onSnapshot(s=>{clearTimeout(timer);O.room=s.exists?s.data():null;onChange();},e=>fail(e,'部屋を読み込めませんでした')));
+    O.unsub.push(db.collection('rooms/'+code+'/players').onSnapshot(q=>{
+      const old=O.pl;const nw={};q.docs.forEach(d=>{const v=d.data();nw[v.id]=v;});
+      for(const u in nw){const a=(old[u]&&old[u].rev)||{},b=nw[u].rev||{};for(const k in b)if(!(k in a)&&old[u])O.flash.push(u+':'+k);}
+      O.pl=nw;onChange();},e=>fail(e,'参加者を読み込めませんでした')));
+  }catch(e){fail(e);}
+}
+function screenFor(){const p=R().phase;return p==='lobby'?'lobby':p==='input'?'oinput':p==='battle'?'obattle':p==='result'?'oresult':'ohome';}
+function onChange(){
+  if(!O.code)return;
+  if(!O.room){leaveRoom();O.err='部屋がなくなりました';go({screen:'ohome'});return;}
+  const r=R(),mine=O.pl[me];
+  if(!mine&&r.phase!=='lobby'){/* 観戦扱い */}
+  // 新しい攻撃結果を全員に見せる
+  const last=(r.log||[])[0];const ls=last?last.seq:0;
+  if(O.seen<0)O.seen=ls;else if(ls>O.seen){O.seen=ls;showAttack(last);}
+  if(!(r.log||[]).length)O.seen=0;
+  respond();tryFinalize();hostAuto();
+  if(r.phase==='result'&&mine&&!mine.full&&O.word){pref(me).update({full:O.word}).catch(fail);}
+  const sc=screenFor();
+  if(sc===S.screen&&sc==='oinput'&&$('#word')&&!(mine&&mine.ready)){const st=$('#ostatus');if(st)st.innerHTML=inputStatus();return;}
+  if(sc===S.screen&&sc==='lobby'&&$('#olist')){$('#olist').innerHTML=lobbyPlayers();$('#ocount').textContent=lobbyList().length;const b=$('#ostartb');if(b)b.disabled=lobbyList().length<2;return;}
+  S.flash=[];go({screen:sc});O.flash=[];
+}
+function hostAuto(){
+  const r=R();if(!isHost()||r.phase!=='input'||O.startLock===r.created+':'+r.theme)return;
+  const ss=seats();if(!ss.length||!ss.every(u=>O.pl[u]&&O.pl[u].ready))return;
+  O.startLock=r.created+':'+r.theme;
+  rref().update({phase:'battle',turn:ss[Math.floor(Math.random()*ss.length)],seq:0,used:[],pending:null,log:[],end:null}).catch(fail);
+}
+function respond(){
+  const r=R(),pd=r.pending,p=O.pl[me];
+  if(r.phase!=='battle'||!pd||!p||p.out||(p.ack||0)>=pd.seq||O.resp===pd.seq||!O.word)return;
+  O.resp=pd.seq;
+  const rev={...(p.rev||{})};let n=0;
+  O.word.forEach((c,k)=>{if(c===pd.ch&&!rev[k]){rev[k]=c;n++;}});
+  const out=O.word.every((c,k)=>c==='×'||rev[k]);
+  pref(me).update({rev,ack:pd.seq,hit:{seq:pd.seq,n},out,outAt:out?pd.seq:0,full:out?O.word:null}).catch(e=>{O.resp=0;fail(e);});
+}
+const aliveAt=seq=>seats().filter(u=>O.pl[u]&&(!O.pl[u].out||O.pl[u].outAt===seq));
+const waitingFor=()=>{const pd=R().pending;return pd?aliveAt(pd.seq).filter(u=>(O.pl[u].ack||0)<pd.seq):[];};
+function tryFinalize(){
+  const r=R(),pd=r.pending;
+  if(r.phase!=='battle'||!pd||O.fin===pd.seq)return;
+  if(!(pd.by===me||(isHost()&&Date.now()-pd.at>8000)))return;
+  if(waitingFor().length)return;
+  O.fin=pd.seq;
+  const alive=aliveAt(pd.seq);
+  const hits=alive.filter(u=>O.pl[u].hit&&O.pl[u].hit.seq===pd.seq&&O.pl[u].hit.n>0).map(u=>({u,n:O.pl[u].hit.n}));
+  const newly=alive.filter(u=>O.pl[u].outAt===pd.seq);
+  const left=alive.filter(u=>!newly.includes(u));
+  let end=null,turn=r.turn;
+  if(left.length===1)end={winners:left};
+  else if(left.length===0)end={winners:newly,draw:true};
+  else{const ss=seats();let i=ss.indexOf(r.turn);do{i=(i+1)%ss.length}while(!left.includes(ss[i]));turn=ss[i];}
+  const entry={seq:pd.seq,who:pd.by,ch:pd.ch,hits,newly};
+  rref().update({pending:null,turn,end,phase:end?'result':'battle',log:[entry,...(r.log||[])].slice(0,80)}).catch(e=>{O.fin=0;fail(e);});
+}
+setInterval(()=>{if(O.code&&R().pending){tryFinalize();if(S.screen==='obattle'){const w=$('#owait');if(w)w.innerHTML=waitHTML();}}},3000);
+
+function showAttack(l){
+  if(!l)return;
+  const lines=l.hits.map(h=>`<div class="row">${odot(h.u)}${esc(nameOf(h.u))}${h.u===l.who?'（自分）':''}：${h.n}マス公開</div>`).join('')+l.newly.map(u=>`<div class="row">${odot(u)}<b>${esc(nameOf(u))} だつらく！</b></div>`).join('');
+  modal(`<p class="lbl">${esc(nameOf(l.who))}さんの攻撃</p><span class="tile k">${l.ch}</span><h2 class="big">${l.hits.length?'命中！':'はずれ'}</h2>${lines?`<div class="res-lines">${lines}</div>`:'<p>だれも使っていませんでした。</p>'}<button class="btn" data-a="close">OK</button>`);
+}
+
+/* ---- 画面 ---- */
+function ohome(){
+  return `<div class="wrap"><div class="top"><h2>オンライン対戦</h2><button class="btn ghost" data-a="toTitle">もどる</button></div>
+  <div class="stack">
+  <div class="card"><label class="lbl" for="oname">なまえ</label><input type="text" id="oname" maxlength="8" placeholder="例：へいほー" value="${esc(O.name)}"></div>
+  <div class="card"><p class="lbl">部屋を作る</p><p class="note" style="margin:0 0 12px">4文字の部屋コードができるので、友だちに伝えてください。</p><button class="btn" data-a="ocreate">部屋を作る</button></div>
+  <div class="card"><label class="lbl" for="ocode">部屋に入る</label><div class="row"><input type="text" id="ocode" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ABCD" value="${esc(O.codeIn)}" style="flex:1;min-width:120px;text-transform:uppercase;letter-spacing:.2em;font-weight:900"><button class="btn" data-a="ojoin">入る</button></div>
+  ${O.last?`<p class="note" style="margin-top:12px"><button class="btn ghost" data-a="orejoin" data-v="${esc(O.last)}" style="min-height:40px;font-size:14px">前の部屋「${esc(O.last)}」にもどる</button></p>`:''}</div>
+  <p class="err" id="oerr">${esc(O.err)}</p>
+  <p class="note" style="color:#fff">参加する人は claude.ai にサインインし、このページの編集者として招待されている必要があります。</p>
+  </div></div>`;
+}
+function lobbyPlayers(){
+  return lobbyList().map(p=>`<div class="row" style="font-weight:900">${odot(p.id)}${esc(p.name)}${p.id===R().host?'<span class="badge">ホスト</span>':''}${p.id===me?'<span class="note" style="margin:0">（あなた）</span>':''}</div>`).join('');
+}
+function lobby(){
+  const h=isHost();
+  return `<div class="wrap"><div class="top"><h2>ロビー</h2><button class="btn ghost" data-a="oleave">退出</button></div>
+  <div class="stack">
+  <div class="card center"><p class="lbl">部屋コード</p><p class="big code" style="letter-spacing:.25em;margin:0 0 10px">${esc(O.code)}</p><button class="btn ghost" data-a="ocopy" style="min-height:40px;font-size:14px">コードをコピー</button></div>
+  <div class="card"><p class="lbl">参加者（<span id="ocount">${lobbyList().length}</span>/5）</p><div class="names" id="olist">${lobbyPlayers()}</div></div>
+  ${h?`<div class="card"><p class="lbl">お題</p>
+   <div class="seg">${[['preset','リストから'],['custom','自分で入力'],['random','ランダム']].map(([k,t])=>`<button data-a="otm" data-v="${k}" aria-pressed="${O.themeMode===k}" style="font-size:15px;padding:0 14px">${t}</button>`).join('')}</div>
+   ${O.themeMode==='preset'?`<div class="chips">${THEMES.map(t=>`<button data-a="oth" data-v="${t}" aria-pressed="${O.theme===t}">${t}</button>`).join('')}</div>`:''}
+   ${O.themeMode==='custom'?`<input type="text" id="ocustom" maxlength="20" placeholder="例：冬にほしいもの" value="${esc(O.custom)}" style="margin-top:10px">`:''}
+   ${O.themeMode==='random'?`<p class="note">はじめるときに、リストからランダムに決まります。</p>`:''}</div>
+   <p class="err" id="oerr">${esc(O.err)}</p>
+   <div class="center"><button class="btn" id="ostartb" data-a="ostart" ${lobbyList().length<2?'disabled':''}>はじめる</button></div>`
+  :`<div class="card center"><p style="margin:0">ホストがはじめるのを待っています…</p></div><p class="err" id="oerr">${esc(O.err)}</p>`}
+  </div></div>`;
+}
+function inputStatus(){
+  return seats().map(u=>`<div class="row">${odot(u)}<span style="flex:1;font-weight:700">${esc(nameOf(u))}</span><span class="badge" style="${O.pl[u]&&O.pl[u].ready?'':'background:var(--key);color:var(--ink)'}">${O.pl[u]&&O.pl[u].ready?'決定':'考え中'}</span></div>`).join('');
+}
+function oinput(){
+  const p=O.pl[me],done=p&&p.ready;
+  const head=`<div class="wrap"><div class="top"><h2>言葉を決める</h2></div><div class="theme-band"><small>お題</small>${esc(R().theme)}</div>`;
+  if(!p)return head+`<div class="card center" style="margin-top:16px">観戦中です。</div><div class="card" style="margin-top:14px"><div class="names" id="ostatus">${inputStatus()}</div></div></div>`;
+  return head+(done?`<div class="card center" style="margin-top:16px"><p class="lbl">あなたの言葉</p><div class="preview" style="justify-content:center">${(O.word||[]).map((c,k)=>`<span class="tile${k===0?' flag':''}${c==='×'?' x':''}">${c}</span>`).join('')}</div><p class="note">全員が決めるとバトルが始まります。</p></div>`
+  :`<div class="card" style="margin-top:16px"><label class="lbl" for="word">お題に合う2〜7文字の言葉</label>
+  <input type="text" id="word" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例：きりん">
+  <p class="note">「゛」「゜」はとれます（が→か）。小さい文字は大きくなります（っ→つ）。「ー」はそのまま使えます。</p>
+  <div class="preview" id="pv"></div><p class="err" id="werr"></p>
+  <div class="center"><button class="btn" id="ok" data-a="oconfirm">これで決定</button></div></div>`)
+  +`<div class="card" style="margin-top:14px"><p class="lbl">みんなの状況</p><div class="names" id="ostatus">${inputStatus()}</div></div><p class="err" id="oerr">${esc(O.err)}</p></div>`;
+}
+function oslots(u,showAll){
+  const p=O.pl[u]||{},rev=p.rev||{},full=p.full,mine=u===me&&O.word;
+  return Array.from({length:7},(_,k)=>{
+    const cls=['tile'];if(k===0)cls.push('flag');
+    let c=rev[k];
+    if(!c&&(showAll||p.out)&&full)c=full[k];
+    if(c){if(c==='×')cls.push('x');if(O.flash.includes(u+':'+k))cls.push('hit');return `<span class="${cls.join(' ')}">${c}</span>`;}
+    if(mine)return `<span class="${cls.join(' ')} back mine" style="--c:${colorOf(u)}">${O.word[k]}<span>${k+1}</span></span>`;
+    return `<span class="${cls.join(' ')} back" style="--c:${colorOf(u)}">?<span>${k+1}</span></span>`;
+  }).join('');
+}
+function waitHTML(){
+  const pd=R().pending;if(!pd)return '';
+  const w=waitingFor();
+  const late=isHost()&&Date.now()-pd.at>15000&&w.length;
+  return `判定中…${w.length?'（'+w.map(u=>esc(nameOf(u))).join('、')+' の応答待ち）':''}${late?` <button class="btn ghost" data-a="oskip" style="min-height:36px;font-size:13px;padding:0 12px">応答のない人を脱落にする</button>`:''}`;
+}
+function obattle(){
+  const r=R(),p=O.pl[me];
+  const myTurn=r.turn===me&&!r.pending&&p&&!p.out;
+  const pls=seats().map(u=>{const q=O.pl[u]||{};return `<div class="pl${u===r.turn?' now':''}${q.out?' out':''}"><div class="pl-h">${odot(u)}<span class="nm">${esc(nameOf(u))}${u===me?'（あなた）':''}</span>${q.out?'<span class="badge">だつらく</span>':u===r.turn?'<span class="badge">攻撃中</span>':''}</div><div class="slots">${oslots(u,false)}</div></div>`;}).join('');
+  const brd=ROWS.map(row=>[...row].map(c=>c===' '?'<button class="sp" tabindex="-1" aria-hidden="true"></button>':`<button data-a="opick" data-v="${c}" ${(r.used||[]).includes(c)||!myTurn?'disabled':''} class="${(r.used||[]).includes(c)?'':'live'}" aria-label="${c}">${c}</button>`).join('')).join('');
+  const log=(r.log||[]).map(l=>`<li>${esc(nameOf(l.who))}：「${l.ch}」→ ${l.hits.length?l.hits.map(h=>esc(nameOf(h.u))+' '+h.n+'マス').join('、'):'はずれ'}${l.newly.length?'（'+l.newly.map(u=>esc(nameOf(u))).join('、')+' だつらく）':''}</li>`).join('');
+  const turnText=r.pending?`<span id="owait">${waitHTML()}</span>`:myTurn?'<b>あなた</b> の攻撃です。文字を選んでください':p&&p.out?`あなたは脱落しました（観戦中）。<b>${esc(nameOf(r.turn))}</b> さんの攻撃`:`<b>${esc(nameOf(r.turn))}</b> さんの攻撃`;
+  return `<div class="wrap"><div class="row" style="justify-content:space-between"><div class="theme-band"><small>お題</small>${esc(r.theme)}</div><span class="code-chip">部屋 ${esc(O.code)}</span></div>
+  <div class="battle"><div><p class="turn" style="margin-top:14px">${turnText}</p><div class="board${myTurn?'':' wait'}">${brd}</div></div>
+  <div><div class="players">${pls}</div>${log?`<details class="log"><summary>攻撃の記録（${r.log.length}）</summary><ol>${log}</ol></details>`:''}</div></div>
+  <p class="err" id="oerr">${esc(O.err)}</p>
+  <div class="center" style="margin-top:16px"><button class="btn ghost" data-a="oleave">退出</button></div></div>`;
+}
+function oresult(){
+  const r=R(),e=r.end||{winners:[]},w=new Set(e.winners);
+  const order=[...seats()].sort((a,b)=>(w.has(b)-w.has(a))||(((O.pl[b]||{}).outAt||1e9)-((O.pl[a]||{}).outAt||1e9)));
+  let rank=0,prev=null;
+  const rows=order.map((u,k)=>{const q=O.pl[u]||{};const key=w.has(u)?'w':q.outAt;if(key!==prev){rank=k+1;prev=key;}
+    const word=q.full?q.full.filter(c=>c!=='×').join(''):'…';
+    return `<div class="pl"><div class="pl-h"><span class="medal">${rank}</span>${odot(u)}<span class="nm">${esc(nameOf(u))}</span><span>「${esc(word)}」</span></div><div class="slots">${oslots(u,true)}</div></div>`;}).join('');
+  const head=e.draw?'ひきわけ！':(e.winners[0]===me?'あなたの勝ち！':esc(nameOf(e.winners[0]))+'さんの勝ち！');
+  return `<div class="wrap"><div class="card center" style="margin-top:12px"><p class="lbl">お題「${esc(r.theme)}」</p><h2 class="big">${head}</h2>${e.draw?`<p class="note">最後の攻撃で残りの全員が同時に脱落しました。</p>`:''}</div>
+  <div class="rank">${rows}</div><p class="err" id="oerr">${esc(O.err)}</p>
+  <div class="row" style="justify-content:center">${isHost()?'<button class="btn" data-a="oagain">同じ部屋でもう一度</button>':'<span class="note" style="color:#fff">ホストが次のゲームを始めるのを待っています</span>'}<button class="btn ghost" data-a="oleave">退出</button></div></div>`;
+}
+
+Object.assign(A,{
+  toOnline(){O.err='';go({screen:O.code?screenFor():'ohome'});},
+  ocreate(){enter('',true);},
+  ojoin(){const c=(O.codeIn||'').toUpperCase().replace(/[^A-Z]/g,'');if(c.length!==4){O.err='4文字の部屋コードを入れてください';showErr();return;}enter(c,false);},
+  orejoin(v){enter(v,false);},
+  async oleave(){const c=O.code,ph=R().phase;try{if(c&&ph==='lobby'&&db)await pref(me).delete();}catch(_){}leaveRoom();modal('');go({screen:'ohome'});},
+  async ocopy(){try{await navigator.clipboard.writeText(O.code);O.err='コピーしました';}catch(_){O.err='コピーできませんでした。コード：'+O.code;}showErr();},
+  otm(v){O.themeMode=v;render();},
+  oth(v){O.theme=v;render();},
+  ostart(){
+    const t=O.themeMode==='custom'?O.custom.trim():O.themeMode==='random'?THEMES[Math.floor(Math.random()*THEMES.length)]:O.theme;
+    if(!t){O.err='お題を選んでください';showErr();return;}
+    const ss=lobbyList().slice(0,5).map(p=>p.id);if(ss.length<2)return;
+    O.err='';rref().update({phase:'input',theme:t,seats:ss,turn:'',seq:0,used:[],pending:null,log:[],end:null,created:Date.now()}).catch(fail);
+  },
+  async oconfirm(){
+    const r=normalize($('#word').value);if(!r.word)return;
+    $('#ok').disabled=true;
+    try{await wref().set({word:r.word,at:Date.now()});O.word=r.word;S.draft='';await pref(me).update({ready:true});}
+    catch(e){$('#ok').disabled=false;fail(e);}
+  },
+  opick(v){const r=R();if(r.turn!==me||r.pending)return;
+    modal(`<p class="lbl">あなたの攻撃</p><span class="tile k">${v}</span><p style="margin:0 0 16px">「${v}」で攻撃しますか？<br><small class="note">自分の言葉にあれば、自分のマスも開きます。</small></p><div class="row" style="justify-content:center"><button class="btn" data-a="ofire" data-v="${v}">攻撃する</button><button class="btn ghost" data-a="close">やめる</button></div>`);},
+  ofire(v){modal('');const r=R();if(r.turn!==me||r.pending||(r.used||[]).includes(v))return;
+    const seq=(r.seq||0)+1;
+    rref().update({used:[...(r.used||[]),v],seq,pending:{seq,ch:v,by:me,at:Date.now()}}).catch(fail);},
+  oskip(){const pd=R().pending;if(!pd||!isHost())return;
+    waitingFor().forEach(u=>pref(u).update({out:true,outAt:pd.seq,ack:pd.seq,hit:{seq:pd.seq,n:0}}).catch(fail));},
+  async oagain(){
+    if(!isHost())return;
+    try{for(const u of seats())await pref(u).update({ready:false,rev:{},out:false,outAt:0,ack:0,hit:null,full:null});
+      await rref().update({phase:'lobby',theme:'',seats:[],turn:'',seq:0,used:[],pending:null,log:[],end:null});
+      O.resp=O.fin=0;O.seen=0;O.word=null;}catch(e){fail(e);}
+  }
+});
+
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&A[b.dataset.a])A[b.dataset.a](b.dataset.v);});
+document.addEventListener('input',e=>{const t=e.target;
+  if(t.id==='word')upd();
+  else if(t.dataset.i!=null)S.names[+t.dataset.i]=t.value;
+  else if(t.id==='custom')S.custom=t.value;
+  else if(t.id==='oname'){O.name=t.value;saveLocal();}
+  else if(t.id==='ocode')O.codeIn=t.value;
+  else if(t.id==='ocustom')O.custom=t.value;});
+document.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Enter'&&e.target.id==='word'&&!$('#ok').disabled)(S.screen==='oinput'?A.oconfirm:A.confirmWord)();if(e.key==='Enter'&&e.target.id==='ocode')A.ojoin();if(e.key==='Escape'&&$('#modal .ov'))modal('');});
+/* 長押しで自分の言葉を確認 */
+const peekOn=e=>{const b=e.target.closest('[data-peek]');if(!b)return;e.preventDefault();const i=+b.dataset.peek;$('#sl'+i).innerHTML=slots(S.players[i],i,true);b.textContent='表示中';
+  const off=()=>{const s=$('#sl'+i);if(s)s.innerHTML=slots(S.players[i],i,false);b.textContent='長押しで確認';removeEventListener('pointerup',off);removeEventListener('pointercancel',off);};
+  addEventListener('pointerup',off);addEventListener('pointercancel',off);};
+document.addEventListener('pointerdown',peekOn);
+document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-peek]'))e.preventDefault();});
+
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
